@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>에코스캔 - 실시간 분리배출 가이드</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans min-h-screen flex flex-col">
+
+    <!-- 헤더 -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-50">
+        <div class="max-w-md mx-auto px-4 py-3 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+                <div class="p-2 bg-emerald-500 rounded-lg text-white">
+                    <i data-lucide="trash-2" class="w-5 h-5"></i>
+                </div>
+                <h1 class="text-lg font-bold text-slate-950">에코스캔</h1>
+            </div>
+            <span class="text-xs font-semibold px-2 py-1 bg-emerald-50 text-emerald-700 rounded-full">AI 분석 모드</span>
+        </div>
+    </header>
+
+    <!-- 메인 컨텐츠 (모바일 최적화 레이아웃) -->
+    <main class="flex-1 max-w-md w-full mx-auto p-4 flex flex-col gap-4">
+        
+        <!-- 카메라 뷰파인더 카드 -->
+        <div class="bg-slate-950 rounded-2xl overflow-hidden shadow-xl aspect-[4/3] relative border border-slate-800">
+            <!-- 비디오 스트림 -->
+            <video id="video" autoplay playsinline muted class="w-full h-full object-cover"></video>
+            
+            <!-- 시각 가이드라인 크로스헤어 -->
+            <div class="absolute inset-0 border-[30px] border-black/40 pointer-events-none flex items-center justify-center">
+                <div class="w-48 h-48 border-2 border-dashed border-emerald-400 rounded-xl relative">
+                    <div class="absolute top-2 left-2 text-emerald-400 text-[10px] font-mono uppercase tracking-wider bg-black/60 px-1 rounded">인식 영역</div>
+                </div>
+            </div>
+
+            <!-- 카메라 미지원/비활성시 대체 화면 -->
+            <div id="camera-fallback" class="absolute inset-0 flex flex-col items-center justify-center bg-slate-900 text-slate-400 px-6 text-center hidden">
+                <i data-lucide="video-off" class="w-12 h-12 mb-3 text-slate-500"></i>
+                <p class="text-sm font-medium">카메라를 시작할 수 없습니다.</p>
+                <p class="text-xs text-slate-500 mt-1">권한을 허용하거나 아래 업로드 버튼을 사용해 주세요.</p>
+            </div>
+
+            <!-- 카메라 스트림 로딩 인디케이터 -->
+            <div id="camera-loader" class="absolute inset-0 flex items-center justify-center bg-slate-900">
+                <div class="animate-spin rounded-full h-8 w-8 border-2 border-emerald-500 border-t-transparent"></div>
+            </div>
+        </div>
+
+        <!-- 액션 버튼 영역 -->
+        <div class="flex gap-2">
+            <button id="btn-scan" class="flex-1 bg-emerald-500 hover:bg-emerald-600 active:scale-98 transition text-white font-semibold py-3.5 px-4 rounded-xl flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20">
+                <i data-lucide="camera" class="w-5 h-5"></i>
+                <span>스캔하기</span>
+            </button>
+            
+            <!-- 사진 올리기 대체 수단 (PC나 카메라 미보유 기기 대응) -->
+            <label class="bg-white border border-slate-200 hover:bg-slate-50 active:scale-98 transition text-slate-700 font-semibold p-3.5 rounded-xl cursor-pointer flex items-center justify-center gap-2">
+                <input type="file" id="file-input" accept="image/*" class="hidden">
+                <i data-lucide="image-plus" class="w-5 h-5"></i>
+            </label>
+        </div>
+
+        <!-- 로딩 상태 창 (스캔 진행 중) -->
+        <div id="loading-card" class="bg-white border border-slate-200 rounded-2xl p-6 text-center shadow-sm hidden">
+            <div class="flex flex-col items-center gap-3">
+                <div class="relative w-12 h-12">
+                    <div class="absolute inset-0 rounded-full border-4 border-slate-100"></div>
+                    <div class="absolute inset-0 rounded-full border-4 border-emerald-500 border-t-transparent animate-spin"></div>
+                </div>
+                <div>
+                    <h3 class="font-bold text-slate-950">AI가 물건을 분석하고 있습니다</h3>
+                    <p class="text-sm text-slate-500 mt-0.5">재질 파악 및 올바른 분리수거법 확인 중...</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- 분석 결과 표시 카드 -->
+        <div id="result-card" class="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm hidden">
+            <!-- 결과 헤더 (분류 카테고리 색상 반영) -->
+            <div id="result-header" class="p-4 bg-emerald-500 text-white flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <span id="result-icon-container" class="bg-white/20 p-1.5 rounded-lg">
+                        <i data-lucide="tag" class="w-5 h-5"></i>
+                    </span>
+                    <div>
+                        <div class="text-xs opacity-90 font-medium">인식된 품목</div>
+                        <h2 id="result-item-name" class="font-bold text-lg leading-tight">-</h2>
+                    </div>
+                </div>
+                <div id="result-category" class="bg-white text-slate-900 text-xs font-bold px-3 py-1.5 rounded-full shadow-sm">
+                    -
+                </div>
+            </div>
+
+            <div class="p-4 space-y-4">
+                <!-- 핵심 분리수거 수칙 -->
+                <div>
+                    <h3 class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">올바른 분리배출 방법</h3>
+                    <div id="result-method" class="bg-slate-50 rounded-xl p-3 text-slate-700 text-sm leading-relaxed border border-slate-100 whitespace-pre-line">
+                        -
+                    </div>
+                </div>
+
+                <!-- 상세 요령 단계 (세척, 라벨 분리 등) -->
+                <div>
+                    <h3 class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">스마트 가이드</h3>
+                    <ul id="result-steps" class="space-y-2">
+                        <!-- 동적 생성 -->
+                    </ul>
+                </div>
+
+                <!-- 환경 영향 코멘트 -->
+                <div class="flex gap-3 bg-emerald-50/50 rounded-xl p-3 border border-emerald-100/60">
+                    <div class="text-emerald-500 shrink-0">
+                        <i data-lucide="leaf" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h4 class="text-xs font-bold text-emerald-800">에코 포인트</h4>
+                        <p id="result-tip" class="text-xs text-emerald-700 mt-0.5 leading-relaxed">-</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 앱 기본 안내 가이드 -->
+        <div id="guide-card" class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-3">
+            <h3 class="font-bold text-slate-950 text-sm flex items-center gap-1.5">
+                <i data-lucide="info" class="w-4 h-4 text-slate-400"></i>
+                이용 안내
+            </h3>
+            <ol class="text-xs text-slate-500 space-y-2 list-decimal list-inside">
+                <li>카메라 화면 중앙의 사각형 가이드라인에 배출할 물건을 맞춰주세요.</li>
+                <li><strong>[스캔하기]</strong> 버튼을 누르면 AI가 물건을 실시간 분석합니다.</li>
+                <li>분석이 완료되면 알맞은 재질 분류와 버리는 법을 즉시 알려줍니다.</li>
+            </ol>
+        </div>
+
+    </main>
+
+    <!-- 푸터 -->
+    <footer class="bg-slate-100 py-4 mt-auto border-t border-slate-200 text-center">
+        <p class="text-xs text-slate-400">© 2026 에코스캔. All rights reserved.</p>
+    </footer>
+
+    <!-- 이미지 임시 렌더링용 숨겨진 캔버스 -->
+    <canvas id="hidden-canvas" class="hidden"></canvas>
+
+    <script>
+        // Lucide 아이콘 초기화
+        lucide.createIcons();
+
+        // API Key 설정 (환경 제공 변수 사용)
+        const apiKey = ""; 
+
+        // DOM 요소 선언
+        const video = document.getElementById('video');
+        const cameraFallback = document.getElementById('camera-fallback');
+        const cameraLoader = document.getElementById('camera-loader');
+        const btnScan = document.getElementById('btn-scan');
+        const fileInput = document.getElementById('file-input');
+        const loadingCard = document.getElementById('loading-card');
+        const resultCard = document.getElementById('result-card');
+        const guideCard = document.getElementById('guide-card');
+        const hiddenCanvas = document.getElementById('hidden-canvas');
+
+        // 결과 표시 DOM 요소들
+        const resultItemName = document.getElementById('result-item-name');
+        const resultCategory = document.getElementById('result-category');
+        const resultMethod = document.getElementById('result-method');
+        const resultSteps = document.getElementById('result-steps');
+        const resultTip = document.getElementById('result-tip');
+        const resultHeader = document.getElementById('result-header');
+
+        // 카테고리별 테마 테두리 및 배경 디자인 매핑
+        const categoryThemes = {
+            '페트병': { bg: 'bg-blue-500', text: 'text-blue-500' },
+            '플라스틱': { bg: 'bg-sky-500', text: 'text-sky-500' },
+            '종이': { bg: 'bg-amber-600', text: 'text-amber-600' },
+            '캔류': { bg: 'bg-slate-500', text: 'text-slate-500' },
+            '유리': { bg: 'bg-teal-600', text: 'text-teal-600' },
+            '비닐': { bg: 'bg-violet-500', text: 'text-violet-500' },
+            '스티로폼': { bg: 'bg-indigo-400', text: 'text-indigo-400' },
+            '일반쓰레기': { bg: 'bg-zinc-600', text: 'text-zinc-600' },
+            '음식물': { bg: 'bg-orange-500', text: 'text-orange-500' },
+            '의류': { bg: 'bg-emerald-600', text: 'text-emerald-600' },
+            '기타/폐가전': { bg: 'bg-red-500', text: 'text-red-500' }
+        };
+
+        // 지수 백오프 방식의 API 호출 함수 (최대 5회 재시도)
+        async function fetchGeminiWithRetry(payload, delay = 1000, retries = 5) {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+            try {
+                const response = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                return await response.json();
+            } catch (error) {
+                if (retries > 0) {
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                    return fetchGeminiWithRetry(payload, delay * 2, retries - 1);
+                } else {
+                    throw error;
+                }
+            }
+        }
+
+        // 웹캠 시작하기
+        async function startCamera() {
+            cameraLoader.classList.remove('hidden');
+            cameraFallback.classList.add('hidden');
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({
+                    video: { 
+                        facingMode: 'environment', // 후면 카메라 기본 지향
+                        width: { ideal: 1280 },
+                        height: { ideal: 720 }
+                    },
+                    audio: false
+                });
+                video.srcObject = stream;
+                video.onloadedmetadata = () => {
+                    cameraLoader.classList.add('hidden');
+                };
+            } catch (err) {
+                console.error("카메라를 가져올 수 없음:", err);
+                cameraLoader.classList.add('hidden');
+                cameraFallback.classList.remove('hidden');
+            }
+        }
+
+        // 초기 시작
+        startCamera();
+
+        // 스캔 처리 메인 로직
+        btnScan.addEventListener('click', async () => {
+            // 카메라 작동 유무 확인 후 프레임 캡처
+            if (video.srcObject) {
+                const ctx = hiddenCanvas.getContext('2d');
+                hiddenCanvas.width = video.videoWidth;
+                hiddenCanvas.height = video.videoHeight;
+                ctx.drawImage(video, 0, 0, hiddenCanvas.width, hiddenCanvas.height);
+                
+                const base64Image = hiddenCanvas.toDataURL('image/jpeg', 0.85).split(',')[1];
+                analyzeImage(base64Image);
+            } else {
+                showSimpleAlert("활성화된 카메라 스트림이 없습니다. 우측 파일 업로드 아이콘을 통해 이미지 파일을 올려주세요.");
+            }
+        });
+
+        // 앨범 이미지 수동 업로드 지원
+        fileInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(event) {
+                const base64Image = event.target.result.split(',')[1];
+                analyzeImage(base64Image);
+            };
+            reader.readAsDataURL(file);
+        });
+
+        // 커스텀 안내 팝업 메시지 (alert 우회용)
+        function showSimpleAlert(message) {
+            const alertDiv = document.createElement('div');
+            alertDiv.className = "fixed bottom-5 left-1/2 transform -translate-x-1/2 z-[100] bg-slate-900 text-white text-xs px-4 py-3 rounded-xl shadow-2xl flex items-center gap-2 max-w-[90%] transition-all duration-300";
+            alertDiv.innerHTML = `
+                <i data-lucide="info" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+                <span class="font-medium">${message}</span>
+            `;
+            document.body.appendChild(alertDiv);
+            lucide.createIcons();
+            
+            setTimeout(() => {
+                alertDiv.classList.add('opacity-0');
+                setTimeout(() => alertDiv.remove(), 300);
+            }, 3000);
+        }
+
+        // 이미지 분석 진행 및 응답 렌더링
+        async function analyzeImage(base64Data) {
+            // UI 상태 전환
+            loadingCard.classList.remove('hidden');
+            resultCard.classList.add('hidden');
+            guideCard.classList.add('hidden');
+            btnScan.disabled = true;
+
+            // 정형화된 JSON 응답 요청 스키마 정의
+            const systemPrompt = `당신은 대한민국 환경부 분리배출 요령 가이드라인을 완벽히 마스터한 친절한 AI 조력자입니다. 
+제공된 이미지에 찍힌 핵심 대상물(물건)이 무엇인지 확인하고, 올바른 쓰레기 배출 수칙을 분석해 주세요. 
+반드시 아래 정의된 JSON Schema 형식에 맞춰 정확한 데이터 포맷을 반환해 주어야 합니다. 
+'category' 필드는 반드시 다음 분류 목록 중 정확히 하나만 매핑해 주십시오: [페트병, 플라스틱, 종이, 캔류, 유리, 비닐, 스티로폼, 일반쓰레기, 음식물, 의류, 기타/폐가전]`;
+
+            const promptText = "이 이미지에 나타난 생활 쓰레기 품목을 감지하고, 올바른 분리배출 세부 요령과 버리는 법을 알려주세요.";
+
+            const payload = {
+                contents: [{
+                    role: "user",
+                    parts: [
+                        { text: promptText },
+                        { inlineData: { mimeType: "image/jpeg", data: base64Data } }
+                    ]
+                }],
+                systemInstruction: {
+                    parts: [{ text: systemPrompt }]
+                },
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                        type: "OBJECT",
+                        properties: {
+                            itemName: { type: "STRING", description: "감지된 대상 물건의 명확한 이름 (예: 페트병, 컵라면 용기, 신문지 등)" },
+                            category: { type: "STRING", description: "분리수거 대분류" },
+                            method: { type: "STRING", description: "핵심적인 분리배출 방법 요약 설명 (줄바꿈이 필요한 경우 \\n 사용)" },
+                            steps: {
+                                type: "ARRAY",
+                                items: { type: "STRING" },
+                                description: "실천해야 하는 세부 액션 단계별 지침 목록 (최대 3-4단계)"
+                            },
+                            ecoTip: { type: "STRING", description: "이 품목과 관련한 유용한 환경 친화적 꿀팁 또는 환경 보존 상식" }
+                        },
+                        required: ["itemName", "category", "method", "steps", "ecoTip"]
+                    }
+                }
+            };
+
+            try {
+                const responseData = await fetchGeminiWithRetry(payload);
+                const rawText = responseData.candidates?.[0]?.content?.parts?.[0]?.text;
+                
+                if (!rawText) {
+                    throw new Error("API 응답 형식이 유효하지 않습니다.");
+                }
+
+                const result = JSON.parse(rawText);
+                renderResult(result);
+            } catch (err) {
+                console.error("분석 실패:", err);
+                showSimpleAlert("분석 과정에 에러가 발생했습니다. 다시 촬영하거나 깨끗한 상태에서 진행해 주세요.");
+                guideCard.classList.remove('hidden');
+            } finally {
+                loadingCard.classList.add('hidden');
+                btnScan.disabled = false;
+            }
+        }
+
+        // 결과를 받아 카드 컴포넌트에 동적 바인딩
+        function renderResult(data) {
+            // 기본값 매핑
+            resultItemName.textContent = data.itemName || '미확인 물건';
+            
+            const category = data.category || '일반쓰레기';
+            resultCategory.textContent = category;
+            
+            // 카테고리 색상 테마 동적 변경
+            const theme = categoryThemes[category] || { bg: 'bg-emerald-500', text: 'text-emerald-500' };
+            resultHeader.className = `p-4 text-white flex items-center justify-between transition-all duration-300 ${theme.bg}`;
+            
+            resultMethod.textContent = data.method || '내용 없음';
+            resultTip.textContent = data.ecoTip || '환경을 위해 올바른 배출을 실천해 주세요.';
+
+            // 단계 목록 렌더링
+            resultSteps.innerHTML = '';
+            if (data.steps && data.steps.length > 0) {
+                data.steps.forEach((step, index) => {
+                    const li = document.createElement('li');
+                    li.className = "flex gap-2.5 items-start text-xs text-slate-600";
+                    li.innerHTML = `
+                        <span class="w-5 h-5 rounded-full shrink-0 flex items-center justify-center font-bold text-[10px] ${theme.bg} text-white">${index + 1}</span>
+                        <span class="mt-0.5 leading-relaxed">${step}</span>
+                    `;
+                    resultSteps.appendChild(li);
+                });
+            } else {
+                resultSteps.innerHTML = '<li class="text-xs text-slate-400">등록된 세부 지침이 없습니다.</li>';
+            }
+
+            // 결과 보이기
+            resultCard.classList.remove('hidden');
+            resultCard.scrollIntoView({ behavior: 'smooth', block: 'end' });
+        }
+    </script>
+</body>
+</html>
